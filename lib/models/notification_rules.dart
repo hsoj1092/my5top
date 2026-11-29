@@ -35,7 +35,7 @@ class NotificationRules {
           startNotifyingStopsAway ?? this.startNotifyingStopsAway,
       notifyOnTrackAssigned:
           notifyOnTrackAssigned ?? this.notifyOnTrackAssigned,
-      finalWakeUpAlarm: finalWakeUpAlarm ?? this.finalWakeUpAlarm,
+      finalWakeUpAlarm: true,
       gpsStationRadiusMeters:
           gpsStationRadiusMeters ?? this.gpsStationRadiusMeters,
       vibrateOnAlerts: vibrateOnAlerts ?? this.vibrateOnAlerts,
@@ -48,7 +48,7 @@ class NotificationRules {
         'notifyEveryStop': notifyEveryStop,
         'startNotifyingStopsAway': startNotifyingStopsAway,
         'notifyOnTrackAssigned': notifyOnTrackAssigned,
-        'finalWakeUpAlarm': finalWakeUpAlarm,
+        'finalWakeUpAlarm': true,
         'gpsStationRadiusMeters': gpsStationRadiusMeters,
         'vibrateOnAlerts': vibrateOnAlerts,
         'headphoneAudioBypass': headphoneAudioBypass,
@@ -61,7 +61,7 @@ class NotificationRules {
       startNotifyingStopsAway:
           (json['startNotifyingStopsAway'] as num?)?.toInt().clamp(1, 10) ?? 2,
       notifyOnTrackAssigned: json['notifyOnTrackAssigned'] != false,
-      finalWakeUpAlarm: json['finalWakeUpAlarm'] != false,
+      finalWakeUpAlarm: true,
       gpsStationRadiusMeters:
           (json['gpsStationRadiusMeters'] as num?)?.toDouble() ?? 550.0,
       vibrateOnAlerts: json['vibrateOnAlerts'] != false,

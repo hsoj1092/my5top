@@ -98,6 +98,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() {
       _latestBannerAlert = evt;
     });
+    if (evt.type == 'arrival') {
+      final appState = context.read<AppState>();
+      if (appState.isRiding && !activeRideRouteObserver.isActiveRideInStack) {
+        appNavigatorKey.currentState?.push(ActiveRideScreen.route());
+      }
+    }
   }
 
   bool _shouldShowSecondaryStatus(TrainTrip trip, bool hasCountdownChip) {
@@ -585,26 +591,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: appState.isFastTrackPolling
-                                ? pal.trackBadgeBg.withOpacity(0.16)
-                                : pal.cardBg,
+                            color: pal.cardBg,
                             borderRadius: BorderRadius.circular(99),
                             border: Border.all(
-                              color: appState.isFastTrackPolling
-                                  ? pal.trackBadgeBg
-                                  : pal.cardBorder,
+                              color: pal.cardBorder,
                             ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (appState.isFastTrackPolling)
-                                Icon(
-                                  Icons.bolt_rounded,
-                                  size: 13,
-                                  color: pal.trackBadgeBg,
-                                )
-                              else if (appState.isLoadingTrains)
+                              if (appState.isLoadingTrains)
                                 Icon(
                                   Icons.sync_rounded,
                                   size: 12,
@@ -623,25 +619,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 ),
                               const SizedBox(width: 5),
                               Text(
-                                appState.isFastTrackPolling
-                                    ? '1s Track Watch'
-                                    : appState.isLoadingTrains
-                                        ? 'Syncing...'
-                                        : appState.isPollingActive
-                                            ? (lastCheckedShort != null
-                                                ? 'Live • $lastCheckedShort'
-                                                : 'Live')
-                                            : (lastCheckedShort != null
-                                                ? 'Updated $lastCheckedShort'
-                                                : 'Tap to refresh'),
+                                appState.isLoadingTrains
+                                    ? 'Syncing...'
+                                    : appState.isPollingActive
+                                        ? (lastCheckedShort != null
+                                            ? 'Live • $lastCheckedShort'
+                                            : 'Live')
+                                        : (lastCheckedShort != null
+                                            ? 'Updated $lastCheckedShort'
+                                            : 'Tap to refresh'),
                                 style: TextStyle(
                                   fontSize: 10.8,
                                   fontWeight: FontWeight.w700,
-                                  color: appState.isFastTrackPolling
-                                      ? pal.trackBadgeBg
-                                      : appState.isLoadingTrains
-                                          ? pal.primaryAccent
-                                          : pal.textSecondary,
+                                  color: appState.isLoadingTrains
+                                      ? pal.primaryAccent
+                                      : pal.textSecondary,
                                 ),
                               ),
                             ],
@@ -1272,9 +1264,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               children: [
                                 Icon(
                                   isWatched
-                                      ? (appState.isFastTrackPolling
-                                          ? Icons.bolt_rounded
-                                          : Icons.visibility_rounded)
+                                      ? Icons.visibility_rounded
                                       : Icons.notifications_none_rounded,
                                   size: 12,
                                   color: isWatched
@@ -1283,11 +1273,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 ),
                                 const SizedBox(width: 3.5),
                                 Text(
-                                  isWatched
-                                      ? (appState.isFastTrackPolling
-                                          ? '1s Watch'
-                                          : 'Watching')
-                                      : 'Watch Track',
+                                  isWatched ? 'Watching' : 'Watch Track',
                                   style: TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w700,

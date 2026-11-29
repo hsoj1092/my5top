@@ -22,8 +22,8 @@ import '../services/notification_service.dart';
 import '../theme/anime_theme.dart';
 
 class AppState extends ChangeNotifier {
-  static String appVersion = '1.0.5';
-  static int appBuildNumber = 6;
+  static String appVersion = '1.0.6';
+  static int appBuildNumber = 7;
   static bool _hasCheckedUpdateThisSession = false;
   static const Duration activeRideStalenessThreshold = Duration(minutes: 20);
 
@@ -258,6 +258,7 @@ class AppState extends ChangeNotifier {
   final Set<int> _notifiedStopIndices = {};
   bool _hasFiredApproachingAlert = false;
   bool _hasFiredWakeUpAlarm = false;
+  bool _isArrivalAlarmShowing = false;
   final ArrivalEtaEngine _etaEngine = ArrivalEtaEngine();
   ArrivalEtaEstimate? _latestEtaEstimate;
   bool _gpsPrecisionStreamActive = false;
@@ -388,6 +389,7 @@ class AppState extends ChangeNotifier {
 
   bool get hasFiredApproachingAlert => _hasFiredApproachingAlert;
   bool get hasFiredArrivingAlert => _hasFiredWakeUpAlarm;
+  bool get isArrivalAlarmShowing => _isArrivalAlarmShowing;
   bool get isPrecisionTrackingActive =>
       _gpsPrecisionStreamActive ||
       (_latestEtaEstimate?.isPrecisionMode ?? false);
@@ -637,6 +639,7 @@ class AppState extends ChangeNotifier {
             _hasFiredApproachingAlert =
                 rideMap['hasFiredApproachingAlert'] == true;
             _hasFiredWakeUpAlarm = rideMap['hasFiredWakeUpAlarm'] == true;
+            _isArrivalAlarmShowing = rideMap['isArrivalAlarmShowing'] == true;
             _lastTrackingSignalSource =
                 (rideMap['lastTrackingSignalSource'] ?? 'Restored Active Ride')
                     .toString();
@@ -1229,7 +1232,7 @@ class AppState extends ChangeNotifier {
         type: 'info',
         title: '👀 Watching Train #${trip.trainId} for Track',
         body:
-            '1s fast polling engages at the 11-min mark so you\'re alerted the instant ${originStation.shortName} posts the track!',
+            'You\'ll be alerted the instant ${originStation.shortName} posts the track!',
         vibrate: false,
         headphoneAudioBypass: false,
       );
@@ -1317,6 +1320,7 @@ class AppState extends ChangeNotifier {
       'notifiedStopIndices': _notifiedStopIndices.toList(),
       'hasFiredApproachingAlert': _hasFiredApproachingAlert,
       'hasFiredWakeUpAlarm': _hasFiredWakeUpAlarm,
+      'isArrivalAlarmShowing': _isArrivalAlarmShowing,
       'observedDelaySeconds': _etaEngine.observedDelaySeconds,
       'hasObservedStopAnchor': _etaEngine.hasObservedStopAnchor,
       'lastTrackingSignalSource': _lastTrackingSignalSource,
@@ -1370,6 +1374,7 @@ class AppState extends ChangeNotifier {
     _notifiedStopIndices.clear();
     _hasFiredApproachingAlert = false;
     _hasFiredWakeUpAlarm = false;
+    _isArrivalAlarmShowing = false;
     _latestEtaEstimate = null;
     _gpsPrecisionStreamActive = false;
     _lastOngoingNotifEtaSync = null;
@@ -1413,8 +1418,8 @@ class AppState extends ChangeNotifier {
       type: 'stop',
       title: '🚆 Boarded Train #${trip.trainId} → $destShort',
       body: isSakura
-          ? '♪ All aboard! $stopsRemaining stops to $destShort (ETA ${trip.arrivalTime}). 2-part final alerts (1m Approaching + 10s Arriving) armed~'
-          : '✦ Confirmed on Train #${trip.trainId} (${trip.track != null ? "Track ${trip.track}" : "NEC"}). $stopsRemaining stops to $destShort • ETA ${trip.arrivalTime}. 2-part final alerts ON.',
+          ? '♪ All aboard! $stopsRemaining stops to $destShort (ETA ${trip.arrivalTime})~'
+          : '✦ Confirmed on Train #${trip.trainId} (${trip.track != null ? "Track ${trip.track}" : "NEC"}). $stopsRemaining stops to $destShort • ETA ${trip.arrivalTime}.',
       vibrate: _notificationRules.vibrateOnAlerts,
       headphoneAudioBypass: false,
     );
@@ -1721,7 +1726,7 @@ class AppState extends ChangeNotifier {
 
     // Case 1: Arrived at destination (0 stops remaining)
     if (rem == 0) {
-      if (_notificationRules.finalWakeUpAlarm && !_hasFiredWakeUpAlarm) {
+      if (!_hasFiredWakeUpAlarm) {
         _hasFiredWakeUpAlarm = true;
         await _fireArrivalWakeUpAlert(
           reason: 'Arrived at $destShort!',
@@ -1738,11 +1743,11 @@ class AppState extends ChangeNotifier {
           : '🔔 $rem Stops Away from $destShort!';
       final body = isOneStopAway
           ? (isSakura
-              ? '★ Passing ${currentStop.stationName}! $destShort is NEXT (ETA $liveEstimatedArrivalFormatted)! Approaching (~1m) & Arriving (~10s) alerts armed~ ♪'
-              : '⚡ Passed ${currentStop.stationName}. $destShort is NEXT (ETA $liveEstimatedArrivalFormatted). Approaching (~1m) & Arriving (~10s) alerts armed!')
+              ? '★ Passing ${currentStop.stationName}! $destShort is NEXT (ETA $liveEstimatedArrivalFormatted)! Pack up & get ready~ ♪'
+              : '⚡ Passed ${currentStop.stationName}. $destShort is NEXT (ETA $liveEstimatedArrivalFormatted). Pack up and get ready!')
           : (isSakura
               ? '✿ Now at ${currentStop.stationName} • Only $rem stops left until $destShort (ETA $liveEstimatedArrivalFormatted)~!'
-              : '✦ Cleared ${currentStop.stationName} ($source). $rem stops left to $destShort • ETA $liveEstimatedArrivalFormatted.');
+              : '✦ Cleared ${currentStop.stationName}. $rem stops left to $destShort • ETA $liveEstimatedArrivalFormatted.');
 
       await NotificationService.showCommuteAlert(
         type: 'stop',
@@ -1774,23 +1779,21 @@ class AppState extends ChangeNotifier {
         : destinationStation.shortName;
     final secs = (estimate.roundedSeconds ?? 60).clamp(15, 90);
     final etaLabel = ArrivalEtaEngine.formatCountdown(secs);
-    final distDesc = estimate.distanceMeters != null
-        ? (estimate.distanceMeters! >= 1000.0
-            ? '${(estimate.distanceMeters! / 1609.34).toStringAsFixed(1)} mi out'
-            : '${estimate.distanceMeters!.round()}m out')
-        : 'Live ETA';
     await NotificationService.showCommuteAlert(
       type: 'approaching',
       title: '⏳ APPROACHING ${destShort.toUpperCase()} (~$etaLabel)',
       body: isSakura
-          ? '★ ~$etaLabel ($distDesc) to $destShort! Pack up your bag & get ready to stand up~ ♪'
-          : '✦ ~$etaLabel ($distDesc) to $destShort. Gather your things — final Arriving alert fires at ~10s!',
+          ? '★ ~$etaLabel to $destShort! Pack up your bag & get ready to stand up~ ♪'
+          : '✦ ~$etaLabel to $destShort. Gather your things and get ready for arrival!',
       vibrate: _notificationRules.vibrateOnAlerts,
       headphoneAudioBypass: _notificationRules.headphoneAudioBypass,
     );
   }
 
   Future<void> _fireArrivalWakeUpAlert({required String reason}) async {
+    _isArrivalAlarmShowing = true;
+    notifyListeners();
+    unawaited(_saveActiveRideToBox());
     final isSakura = _animeThemeStyle == 'sakura';
     final destShort = _activeRideTrain != null
         ? getStationByCode(_activeRideTrain!.destinationCode).shortName
@@ -1799,11 +1802,21 @@ class AppState extends ChangeNotifier {
       type: 'arrival',
       title: '🚨 ARRIVING AT ${destShort.toUpperCase()} NOW!',
       body: isSakura
-          ? '★ $reason! Stand up NOW & head to the doors — check your seat before stepping off~ ♪'
-          : '⚡ $reason! GET UP NOW and head to the doors at $destShort!',
+          ? '★ You have arrived at $destShort! Stand up NOW & head to the doors — check your seat before stepping off~ ♪'
+          : '⚡ You have arrived at $destShort! GET UP NOW and head to the doors!',
       vibrate: true,
       headphoneAudioBypass: _notificationRules.headphoneAudioBypass,
     );
+  }
+
+  Future<void> dismissArrivalAlarm({bool completeRide = false}) async {
+    _isArrivalAlarmShowing = false;
+    notifyListeners();
+    if (completeRide) {
+      await completeOrCancelRide(saveToHistory: true);
+    } else {
+      await _saveActiveRideToBox();
+    }
   }
 
   /// Dev Test Mode helper to preview Stage 1 ("Approaching", ~1 min out).
@@ -1833,12 +1846,13 @@ class AppState extends ChangeNotifier {
   /// Dev Test Mode helper to preview Stage 2 ("Arriving", ~10s before stop).
   Future<void> simulateArrivingAlert() async {
     _hasFiredWakeUpAlarm = true;
+    _isArrivalAlarmShowing = true;
     notifyListeners();
     final destShort = _activeRideTrain != null
         ? getStationByCode(_activeRideTrain!.destinationCode).shortName
         : destinationStation.shortName;
     await _fireArrivalWakeUpAlert(
-      reason: '~10s • 160m to $destShort (Test)',
+      reason: 'Arriving at $destShort!',
     );
   }
 
@@ -1846,7 +1860,7 @@ class AppState extends ChangeNotifier {
     await _syncBackgroundGuard();
   }
 
-  /// Synchronizes the native Android Foreground Service ("Silent Guard") with
+  /// Synchronizes the native Android Foreground Service with
   /// the active ride or active track watch so notifications survive accidental
   /// app closing and automatically cut off after arrival or safety caps.
   Future<void> _syncBackgroundGuard() async {
@@ -1869,13 +1883,13 @@ class AppState extends ChangeNotifier {
           : 'Train #${rideTrip.trainId} → ${destSt.shortName} ($rem ${rem == 1 ? "stop" : "stops"} away)';
       final String notifBody;
       if (rem == 0) {
-        notifBody = 'Commute complete! Auto-stopping soon to save battery.';
+        notifBody = 'You have arrived at ${destSt.shortName}!';
       } else if (_hasFiredWakeUpAlarm) {
         notifBody =
             '🚨 ARRIVING NOW at ${destSt.shortName}! Stand up & head to the doors';
       } else if (_hasFiredApproachingAlert && etaSec != null) {
         notifBody =
-            '⏳ Approaching ${destSt.shortName} (~${ArrivalEtaEngine.formatCountdown(etaSec)}) • Final alert at ~10s';
+            '⏳ Approaching ${destSt.shortName} (~${ArrivalEtaEngine.formatCountdown(etaSec)})';
       } else if (etaSec != null) {
         notifBody =
             'Next: $nextName • ETA ~${ArrivalEtaEngine.formatCountdown(etaSec)} ($liveEstimatedArrivalFormatted)';
@@ -1884,11 +1898,8 @@ class AppState extends ChangeNotifier {
             'At/Passed: $currName • Next: $nextName • ETA ${rideTrip.arrivalTime}';
       }
 
-      final trackPrefix =
-          rideTrip.track != null ? 'Track ${rideTrip.track} • ' : '';
-      final notifSubText = isPrecisionTrackingActive
-          ? '${trackPrefix}⚡ 1Hz Precision'
-          : '${trackPrefix}Guard ON';
+      final notifSubText =
+          rideTrip.track != null ? 'Track ${rideTrip.track}' : 'Live Commute';
 
       final initialRouteDist = stops.length >= 2
           ? ArrivalEtaEngine.haversineMeters(
@@ -1950,11 +1961,9 @@ class AppState extends ChangeNotifier {
       final depEast = watched.departureDateTime;
       final notifTitle =
           '👀 Watching Track • Train #${watched.trainId} (${watched.departureTime})';
-      final notifBody = _isFastTrackPolling
-          ? '1s fast polling active for ${origSt.shortName} track drop • ${watched.status}'
-          : 'Waiting for ${origSt.shortName} track assignment • ${watched.status}';
-      final notifSubText =
-          _isFastTrackPolling ? '⚡ 1s Watch' : 'Track Watch';
+      final notifBody =
+          'Waiting for ${origSt.shortName} track assignment • ${watched.status}';
+      const notifSubText = 'Track Watch';
 
       final payload = <String, dynamic>{
         'mode': 'watch',
@@ -2055,6 +2064,7 @@ class AppState extends ChangeNotifier {
 
         if (updates['hasFiredWakeUpAlarm'] == true && !_hasFiredWakeUpAlarm) {
           _hasFiredWakeUpAlarm = true;
+          _isArrivalAlarmShowing = true;
           changed = true;
         }
 
@@ -2191,6 +2201,7 @@ class AppState extends ChangeNotifier {
     _segmentProgress = 0.0;
     _hasFiredApproachingAlert = false;
     _hasFiredWakeUpAlarm = false;
+    _isArrivalAlarmShowing = false;
     _latestEtaEstimate = null;
     _lastOngoingNotifEtaSync = null;
     _etaEngine.reset();

@@ -46,8 +46,13 @@ class NotificationService {
     }
   }
 
+  static bool get _isNativeAndroid =>
+      !kIsWeb &&
+      Platform.isAndroid &&
+      !Platform.environment.containsKey('FLUTTER_TEST');
+
   static Future<void> requestPermission() async {
-    if (!kIsWeb && Platform.isAndroid) {
+    if (_isNativeAndroid) {
       try {
         await _channel
             .invokeMethod('requestPermission')
@@ -63,7 +68,7 @@ class NotificationService {
     required int passedStops,
     required int totalStops,
   }) async {
-    if (!kIsWeb && Platform.isAndroid) {
+    if (_isNativeAndroid) {
       try {
         await _channel.invokeMethod('showRideProgress', {
           'title': title,
@@ -77,7 +82,7 @@ class NotificationService {
   }
 
   static Future<void> cancelRideProgress() async {
-    if (!kIsWeb && Platform.isAndroid) {
+    if (_isNativeAndroid) {
       try {
         await _channel
             .invokeMethod('cancelRideProgress')
@@ -94,7 +99,7 @@ class NotificationService {
     bool headphoneAudioBypass = true,
   }) async {
     _emitInApp(type, title, body);
-    if (!kIsWeb && Platform.isAndroid) {
+    if (_isNativeAndroid) {
       try {
         await _channel.invokeMethod('showAlert', {
           'id': DateTime.now().millisecondsSinceEpoch % 100000,
@@ -112,7 +117,7 @@ class NotificationService {
   /// or track watch alive silently in the background (even if swiped away),
   /// guarded by strict arrival/time cutoffs.
   static Future<void> startBackgroundGuard(Map<String, dynamic> payload) async {
-    if (!kIsWeb && Platform.isAndroid) {
+    if (_isNativeAndroid) {
       try {
         await _channel.invokeMethod('startBackgroundGuard', {
           'payloadJson': json.encode(payload),
@@ -123,7 +128,7 @@ class NotificationService {
 
   /// Stops the Android foreground background guard service cleanly.
   static Future<void> stopBackgroundGuard() async {
-    if (!kIsWeb && Platform.isAndroid) {
+    if (_isNativeAndroid) {
       try {
         await _channel
             .invokeMethod('stopBackgroundGuard')
@@ -135,7 +140,7 @@ class NotificationService {
   /// Re-attaches UI to the foreground service and retrieves any stop/track
   /// progress or user stop action recorded while the UI was closed.
   static Future<Map<String, dynamic>?> syncBackgroundState() async {
-    if (!kIsWeb && Platform.isAndroid) {
+    if (_isNativeAndroid) {
       try {
         final res = await _channel
             .invokeMethod<Map<dynamic, dynamic>>('syncBackgroundState')
@@ -151,7 +156,7 @@ class NotificationService {
   /// Moves the Android Activity to the background without terminating it,
   /// preventing accidental close when pressing Back during an active ride/watch.
   static Future<void> moveToBackground() async {
-    if (!kIsWeb && Platform.isAndroid) {
+    if (_isNativeAndroid) {
       try {
         await _channel
             .invokeMethod('moveToBackground')
@@ -162,7 +167,7 @@ class NotificationService {
 
   /// Checks whether wired, USB-C, or Bluetooth headphones/earbuds are active.
   static Future<bool> isHeadphonesConnected() async {
-    if (!kIsWeb && Platform.isAndroid) {
+    if (_isNativeAndroid) {
       try {
         final res = await _channel
             .invokeMethod<bool>('isHeadphonesConnected')

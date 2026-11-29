@@ -514,23 +514,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 _buildPreferenceTile(
                   context: context,
-                  icon: Icons.alarm_rounded,
-                  title: '2-Part final arrival alert',
-                  subtitle:
-                      'Part 1: Approaching (~1 min out) + Part 2: Arriving (~10s before stop — get up!)',
-                  trailing: Switch(
-                    value: rules.finalWakeUpAlarm,
-                    activeColor: pal.urgentColor,
-                    onChanged: (v) => appState.updateNotificationRules(
-                      rules.copyWith(finalWakeUpAlarm: v),
-                    ),
-                  ),
-                  onTap: () => appState.updateNotificationRules(
-                    rules.copyWith(finalWakeUpAlarm: !rules.finalWakeUpAlarm),
-                  ),
-                ),
-                _buildPreferenceTile(
-                  context: context,
                   icon: Icons.headphones_rounded,
                   title: 'Headphone sound on Silent/Vibrate',
                   subtitle:

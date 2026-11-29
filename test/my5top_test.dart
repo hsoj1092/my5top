@@ -434,7 +434,7 @@ void main() {
       );
     });
 
-    test('NotificationRules JSON round-trip preserves custom thresholds', () {
+    test('NotificationRules JSON round-trip preserves custom thresholds and enforces standard 2-part final alert', () {
       const rules = NotificationRules(
         notifyEveryStop: true,
         startNotifyingStopsAway: 3,
@@ -448,7 +448,7 @@ void main() {
 
       expect(restored.notifyEveryStop, isTrue);
       expect(restored.startNotifyingStopsAway, equals(3));
-      expect(restored.finalWakeUpAlarm, isFalse);
+      expect(restored.finalWakeUpAlarm, isTrue);
       expect(restored.mascotPersonality, equals('sakura'));
     });
 
@@ -818,6 +818,30 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       expect(tester.takeException(), isNull);
       expect(find.byType(ActiveRideScreen), findsOneWidget);
+      // Verify backend clutter (ARMED pills, 1Hz Precision, GPS Holding) is not surfaced
+      expect(find.text('ARMED'), findsNothing);
+      expect(find.textContaining('1Hz Precision'), findsNothing);
+      expect(find.textContaining('GPS Holding'), findsNothing);
+
+      // Trigger final arrival alarm and verify pop-up alarm modal focuses with cute train animation & center DISMISS button
+      await tester.runAsync(() async {
+        await freshState.simulateArrivingAlert();
+      });
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      expect(find.text('You Have Arrived!'), findsOneWidget);
+      final dismissBtn = find.byKey(const Key('arrival_alarm_dismiss_button'));
+      expect(dismissBtn, findsOneWidget);
+      expect(find.text('DISMISS'), findsOneWidget);
+
+      await tester.runAsync(() async {
+        tester.widget<ElevatedButton>(dismissBtn).onPressed?.call();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(freshState.isArrivalAlarmShowing, isFalse);
+      expect(find.text('You Have Arrived!'), findsNothing);
+
       await tester.pumpWidget(const SizedBox.shrink());
 
       expect(staleState.isRiding, isFalse);

@@ -211,7 +211,7 @@ class AnimeThemePalette {
       }
       return isSakura
           ? '♪ Chugging along on Train #$activeTrainId to $destShort ($stopsRemaining stops left)~'
-          : '✦ Riding Train #$activeTrainId → $destShort • $stopsRemaining stops remaining. Rest your eyes, I\'ve got GPS + API watch.';
+          : '✦ Riding Train #$activeTrainId → $destShort • $stopsRemaining stops remaining. Rest your eyes, I\'ll wake you before your stop.';
     }
 
     if (watchedTrainId != null) {

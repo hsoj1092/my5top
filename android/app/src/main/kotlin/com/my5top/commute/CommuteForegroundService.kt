@@ -413,7 +413,7 @@ class CommuteForegroundService : Service() {
             }
             updateForegroundNotification(
                 title = defaultNotificationTitle(),
-                body = "${defaultNotificationBody()} • Silent Guard active",
+                body = defaultNotificationBody(),
                 subText = defaultNotificationSubText()
             )
             scheduleNextTick(1_000L)
@@ -589,7 +589,7 @@ class CommuteForegroundService : Service() {
                 notifyEveryStop = rules.optBoolean("notifyEveryStop", false)
                 startNotifyingStopsAway = rules.optInt("startNotifyingStopsAway", 2).coerceIn(1, 10)
                 notifyOnTrackAssigned = rules.optBoolean("notifyOnTrackAssigned", true)
-                finalWakeUpAlarm = rules.optBoolean("finalWakeUpAlarm", true)
+                finalWakeUpAlarm = true
                 gpsStationRadiusMeters = rules.optDouble("gpsStationRadiusMeters", 550.0)
                 vibrateOnAlerts = rules.optBoolean("vibrateOnAlerts", true)
                 headphoneAudioBypass = rules.optBoolean("headphoneAudioBypass", true)
@@ -713,7 +713,7 @@ class CommuteForegroundService : Service() {
         }
         val rem = stopsRemaining()
         if (rem == 0) {
-            return "Commute complete! Auto-stopping soon to save battery."
+            return "You have arrived at $destShortName!"
         }
         if (hasFiredWakeUpAlarm) {
             return "🚨 ARRIVING NOW at $destShortName! Stand up & head to the doors"
@@ -723,7 +723,7 @@ class CommuteForegroundService : Service() {
         val nextName = stops.getOrNull((currentStopIndex + 1).coerceAtMost(stops.lastIndex.coerceAtLeast(0)))?.name
             ?: destShortName
         if (hasFiredApproachingAlert && etaSec != null) {
-            return "⏳ Approaching $destShortName (~${formatCountdownLabel(etaSec)}) • Final alert at ~10s"
+            return "⏳ Approaching $destShortName (~${formatCountdownLabel(etaSec)})"
         }
         if (etaSec != null) {
             return "Next: $nextName • ETA ~${formatCountdownLabel(etaSec)} • Passed: $currName"
@@ -733,10 +733,9 @@ class CommuteForegroundService : Service() {
 
     private fun defaultNotificationSubText(): String {
         if (mode == "watch") {
-            return if (isInFastTrackBurstWindow(System.currentTimeMillis())) "⚡ 1s Watch" else "Track Watch"
+            return "Track Watch"
         }
-        val trackPrefix = if (currentTrack.isNotBlank()) "Track $currentTrack • " else ""
-        return if (gpsInPrecisionMode) "${trackPrefix}⚡ 1Hz Precision" else "${trackPrefix}Guard ON"
+        return if (currentTrack.isNotBlank()) "Track $currentTrack" else "Live Commute"
     }
 
     private fun scheduleNextTick(delayMs: Long) {
@@ -1478,7 +1477,7 @@ class CommuteForegroundService : Service() {
         if (!notifiedStopIndices.contains(clamped)) {
             notifiedStopIndices.add(clamped)
             if (rem == 0) {
-                if (finalWakeUpAlarm && !hasFiredWakeUpAlarm) {
+                if (!hasFiredWakeUpAlarm) {
                     hasFiredWakeUpAlarm = true
                     fireHeadlessArrivalAlarm("Arrived at $destShortName!")
                 }
@@ -1493,13 +1492,13 @@ class CommuteForegroundService : Service() {
                     if (isSakura) {
                         "★ Passing ${currentStop.name}! $destShortName is NEXT (ETA $arrivalTime)! Pack up & head to the doors~ ♪"
                     } else {
-                        "⚡ Passed ${currentStop.name}. $destShortName is the NEXT stop (ETA $arrivalTime). Approaching alert armed!"
+                        "⚡ Passed ${currentStop.name}. $destShortName is the NEXT stop (ETA $arrivalTime). Pack up and get ready!"
                     }
                 } else {
                     if (isSakura) {
                         "✿ Now at ${currentStop.name} • Only $rem stops left until $destShortName (ETA $arrivalTime)~!"
                     } else {
-                        "✦ Cleared ${currentStop.name} ($source). $rem stops left to $destShortName • ETA $arrivalTime."
+                        "✦ Cleared ${currentStop.name}. $rem stops left to $destShortName • ETA $arrivalTime."
                     }
                 }
                 CommuteAlertHelper.showCommuteAlertNotification(
@@ -1540,9 +1539,9 @@ class CommuteForegroundService : Service() {
         val isSakura = mascotPersonality == "sakura"
         val etaLabel = formatCountdownLabel(etaSeconds)
         val body = if (isSakura) {
-            "★ ~$etaLabel ($distDesc) to $destShortName! Pack up your bag & get ready to stand up~ ♪"
+            "★ ~$etaLabel to $destShortName! Pack up your bag & get ready to stand up~ ♪"
         } else {
-            "✦ ~$etaLabel ($distDesc) to $destShortName. Gather your things — final Arriving alert fires at ~10s!"
+            "✦ ~$etaLabel to $destShortName. Gather your things and get ready for arrival!"
         }
         CommuteAlertHelper.showCommuteAlertNotification(
             context = this,
@@ -1558,9 +1557,9 @@ class CommuteForegroundService : Service() {
     private fun fireHeadlessArrivalAlarm(reason: String) {
         val isSakura = mascotPersonality == "sakura"
         val body = if (isSakura) {
-            "★ $reason! Stand up NOW & head to the doors — check your seat before stepping off~ ♪"
+            "★ You have arrived at $destShortName! Stand up NOW & head to the doors — check your seat before stepping off~ ♪"
         } else {
-            "⚡ $reason! GET UP NOW and head to the doors at $destShortName!"
+            "⚡ You have arrived at $destShortName! GET UP NOW and head to the doors!"
         }
         CommuteAlertHelper.showCommuteAlertNotification(
             context = this,
