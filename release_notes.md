@@ -14,3 +14,6 @@
 #### 🧹 Decluttered Active Ride & Live Status Cards
 - **Removed Backend Telemetry Noise**: Stripped out internal backend labels such as `GPS Holding`, `GPS Physics`, `1Hz Precision Approach`, `Silent Guard ON`, and `1s Track Watch` from the Active Ride hero card, mascot lines, departure cards, and ongoing notifications.
 - **Cleaner Hero Summary Card**: Focused the Active Ride top card strictly on what matters for your commute—stops remaining, next station, live ETA countdown, clean distance to destination, update timestamp, and your stop alert threshold.
+
+#### 🔧 In-App APK Update Reliability Fix
+- **Fixed Android OTA Download Crash**: Resolved the `ClassNotFoundException` (`Landroid/content/Context;`) crash during in-app APK downloads by pinning `path_provider_android` to the stable `2.2.x` Pigeon/MethodChannel backend (removing the broken `jni` 1.0.0 transitive dependency).
