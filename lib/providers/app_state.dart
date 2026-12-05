@@ -22,8 +22,8 @@ import '../services/notification_service.dart';
 import '../theme/anime_theme.dart';
 
 class AppState extends ChangeNotifier {
-  static String appVersion = '1.0.6';
-  static int appBuildNumber = 7;
+  static String appVersion = '1.0.7';
+  static int appBuildNumber = 8;
   static bool _hasCheckedUpdateThisSession = false;
   static const Duration activeRideStalenessThreshold = Duration(minutes: 20);
 
@@ -463,6 +463,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
 
     try {
+      NotificationService.addAlarmDismissedListener(_handleNativeAlarmDismissed);
       await NotificationService.requestPermission();
     } catch (_) {}
 
@@ -1278,6 +1279,9 @@ class AppState extends ChangeNotifier {
       body: body,
       vibrate: _notificationRules.vibrateOnAlerts,
       headphoneAudioBypass: _notificationRules.headphoneAudioBypass,
+      voiceText: _notificationRules.voiceAnnouncementsEnabled && trip.hasTrack
+          ? 'Train is boarding on track ${trip.track}.'
+          : null,
     );
   }
 
@@ -1787,6 +1791,9 @@ class AppState extends ChangeNotifier {
           : '✦ ~$etaLabel to $destShort. Gather your things and get ready for arrival!',
       vibrate: _notificationRules.vibrateOnAlerts,
       headphoneAudioBypass: _notificationRules.headphoneAudioBypass,
+      voiceText: _notificationRules.voiceAnnouncementsEnabled
+          ? 'The train will be arriving shortly.'
+          : null,
     );
   }
 
@@ -1806,12 +1813,22 @@ class AppState extends ChangeNotifier {
           : '⚡ You have arrived at $destShort! GET UP NOW and head to the doors!',
       vibrate: true,
       headphoneAudioBypass: _notificationRules.headphoneAudioBypass,
+      alarmDurationSeconds: _notificationRules.arrivalAlarmDurationSeconds,
     );
+  }
+
+  void _handleNativeAlarmDismissed() {
+    if (_isArrivalAlarmShowing) {
+      _isArrivalAlarmShowing = false;
+      notifyListeners();
+      unawaited(_saveActiveRideToBox());
+    }
   }
 
   Future<void> dismissArrivalAlarm({bool completeRide = false}) async {
     _isArrivalAlarmShowing = false;
     notifyListeners();
+    await NotificationService.dismissArrivalAlarm();
     if (completeRide) {
       await completeOrCancelRide(saveToHistory: true);
     } else {
@@ -2205,6 +2222,7 @@ class AppState extends ChangeNotifier {
     _latestEtaEstimate = null;
     _lastOngoingNotifEtaSync = null;
     _etaEngine.reset();
+    unawaited(NotificationService.dismissArrivalAlarm());
     await _boxDelete('active_ride_state');
     await _syncBackgroundGuard();
     notifyListeners();
@@ -2212,6 +2230,9 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    NotificationService.removeAlarmDismissedListener(
+      _handleNativeAlarmDismissed,
+    );
     _schedulePollTimer?.cancel();
     _rideEtaTimer?.cancel();
     _simulationTimer?.cancel();

@@ -45,6 +45,7 @@ class CommuteForegroundService : Service() {
         const val ACTION_USER_STOP = "com.my5top.commute.action.USER_STOP"
         const val ACTION_UI_ATTACHED = "com.my5top.commute.action.UI_ATTACHED"
         const val ACTION_UI_DETACHED = "com.my5top.commute.action.UI_DETACHED"
+        const val ACTION_DISMISS_ALARM = "com.my5top.commute.action.DISMISS_ALARM"
 
         const val EXTRA_PAYLOAD_JSON = "payload_json"
 
@@ -274,6 +275,8 @@ class CommuteForegroundService : Service() {
     private var gpsStationRadiusMeters: Double = 550.0
     private var vibrateOnAlerts: Boolean = true
     private var headphoneAudioBypass: Boolean = true
+    private var arrivalAlarmDurationSeconds: Int = 30
+    private var voiceAnnouncementsEnabled: Boolean = true
     private var mascotPersonality: String = "mygo"
 
     // Headless runtime guards
@@ -363,6 +366,10 @@ class CommuteForegroundService : Service() {
             }
             ACTION_UI_DETACHED -> {
                 handleUiDetachedDirectly()
+                return if (mode.isEmpty()) START_NOT_STICKY else START_STICKY
+            }
+            ACTION_DISMISS_ALARM -> {
+                CommuteAlertHelper.dismissActiveAlarm(this)
                 return if (mode.isEmpty()) START_NOT_STICKY else START_STICKY
             }
         }
@@ -593,6 +600,8 @@ class CommuteForegroundService : Service() {
                 gpsStationRadiusMeters = rules.optDouble("gpsStationRadiusMeters", 550.0)
                 vibrateOnAlerts = rules.optBoolean("vibrateOnAlerts", true)
                 headphoneAudioBypass = rules.optBoolean("headphoneAudioBypass", true)
+                arrivalAlarmDurationSeconds = rules.optInt("arrivalAlarmDurationSeconds", 30).coerceIn(5, 120)
+                voiceAnnouncementsEnabled = rules.optBoolean("voiceAnnouncementsEnabled", true)
                 mascotPersonality = rules.optString("mascotPersonality", "mygo")
             }
 
@@ -976,7 +985,12 @@ class CommuteForegroundService : Service() {
                             title = title,
                             body = alertBody,
                             vibrate = vibrateOnAlerts,
-                            headphoneAudioBypass = headphoneAudioBypass
+                            headphoneAudioBypass = headphoneAudioBypass,
+                            voiceText = if (voiceAnnouncementsEnabled) {
+                                "Train is boarding on track $track."
+                            } else {
+                                null
+                            }
                         )
                     }
                     recordBackgroundDelta(
@@ -1550,7 +1564,12 @@ class CommuteForegroundService : Service() {
             title = "⏳ APPROACHING ${destShortName.uppercase()} (~$etaLabel)",
             body = body,
             vibrate = vibrateOnAlerts,
-            headphoneAudioBypass = headphoneAudioBypass
+            headphoneAudioBypass = headphoneAudioBypass,
+            voiceText = if (voiceAnnouncementsEnabled) {
+                "The train will be arriving shortly."
+            } else {
+                null
+            }
         )
     }
 
@@ -1568,7 +1587,8 @@ class CommuteForegroundService : Service() {
             title = "🚨 ARRIVING AT ${destShortName.uppercase()} NOW!",
             body = body,
             vibrate = true,
-            headphoneAudioBypass = headphoneAudioBypass
+            headphoneAudioBypass = headphoneAudioBypass,
+            alarmDurationSeconds = arrivalAlarmDurationSeconds
         )
     }
 

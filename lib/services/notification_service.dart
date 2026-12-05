@@ -23,6 +23,22 @@ class NotificationService {
   static const Duration _channelTimeout = Duration(seconds: 2);
 
   static final List<void Function(InAppAlertEvent)> _listeners = [];
+  static final List<void Function()> _alarmDismissedListeners = [];
+  static bool _nativeHandlerRegistered = false;
+
+  static void _ensureNativeHandler() {
+    if (_nativeHandlerRegistered || !_isNativeAndroid) return;
+    _nativeHandlerRegistered = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onAlarmDismissed') {
+        for (final l in List.of(_alarmDismissedListeners)) {
+          try {
+            l();
+          } catch (_) {}
+        }
+      }
+    });
+  }
 
   static void addAlertListener(void Function(InAppAlertEvent) listener) {
     _listeners.add(listener);
@@ -30,6 +46,15 @@ class NotificationService {
 
   static void removeAlertListener(void Function(InAppAlertEvent) listener) {
     _listeners.remove(listener);
+  }
+
+  static void addAlarmDismissedListener(void Function() listener) {
+    _ensureNativeHandler();
+    _alarmDismissedListeners.add(listener);
+  }
+
+  static void removeAlarmDismissedListener(void Function() listener) {
+    _alarmDismissedListeners.remove(listener);
   }
 
   static void _emitInApp(String type, String title, String body) {
@@ -52,6 +77,7 @@ class NotificationService {
       !Platform.environment.containsKey('FLUTTER_TEST');
 
   static Future<void> requestPermission() async {
+    _ensureNativeHandler();
     if (_isNativeAndroid) {
       try {
         await _channel
@@ -92,12 +118,15 @@ class NotificationService {
   }
 
   static Future<void> showCommuteAlert({
-    required String type, // 'track', 'stop', 'arrival', 'info'
+    required String type, // 'track', 'stop', 'approaching', 'arrival', 'info'
     required String title,
     required String body,
     bool vibrate = true,
     bool headphoneAudioBypass = true,
+    int alarmDurationSeconds = 30,
+    String? voiceText,
   }) async {
+    _ensureNativeHandler();
     _emitInApp(type, title, body);
     if (_isNativeAndroid) {
       try {
@@ -108,7 +137,21 @@ class NotificationService {
           'body': body,
           'vibrate': vibrate,
           'headphoneAudioBypass': headphoneAudioBypass,
+          'alarmDurationSeconds': alarmDurationSeconds.clamp(5, 120),
+          'voiceText': voiceText ?? '',
         }).timeout(_channelTimeout);
+      } catch (_) {}
+    }
+  }
+
+  /// Immediately silences any active looping arrival alarm, voice playback,
+  /// and alarm vibration on Android.
+  static Future<void> dismissArrivalAlarm() async {
+    if (_isNativeAndroid) {
+      try {
+        await _channel
+            .invokeMethod('dismissArrivalAlarm')
+            .timeout(_channelTimeout);
       } catch (_) {}
     }
   }

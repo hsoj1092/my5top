@@ -741,7 +741,7 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
                                       SwitchListTile(
                                         contentPadding: EdgeInsets.zero,
                                         title: Text(
-                                          'Headphone sound on Silent/Vibrate',
+                                          'Headphone-only alarm & voice',
                                           style: TextStyle(
                                             fontSize: 14,
                                             fontWeight: FontWeight.w700,
@@ -749,7 +749,7 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
                                           ),
                                         ),
                                         subtitle: Text(
-                                          'Play sound strictly in wired/Bluetooth headphones even on Silent/Vibrate (never speakers)',
+                                          'Push alarms & voices strictly to headphones and pause current media (never speakers)',
                                           style: TextStyle(
                                             fontSize: 12,
                                             color: pal.textSecondary,
@@ -764,6 +764,92 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
                                             ),
                                           );
                                         },
+                                      ),
+                                      SwitchListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        title: Text(
+                                          'Voice announcements (1m & Track)',
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: pal.textPrimary,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          'Narrate track boarding & 1-min approaching alert in a Japanese female voice',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: pal.textSecondary,
+                                          ),
+                                        ),
+                                        value: rules.voiceAnnouncementsEnabled,
+                                        activeColor: pal.primaryAccent,
+                                        onChanged: (val) {
+                                          appState.updateNotificationRules(
+                                            rules.copyWith(
+                                              voiceAnnouncementsEnabled: val,
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Text(
+                                            'Arrival alarm length',
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: pal.textPrimary,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${rules.arrivalAlarmDurationSeconds}s',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w900,
+                                              color: pal.urgentColor,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 6,
+                                        children:
+                                            [10, 15, 30, 45, 60].map((secs) {
+                                          final selected = rules
+                                                  .arrivalAlarmDurationSeconds ==
+                                              secs;
+                                          return ChoiceChip(
+                                            label: Text(
+                                              '${secs}s',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: selected
+                                                    ? FontWeight.w900
+                                                    : FontWeight.w600,
+                                                color: selected
+                                                    ? const Color(0xFF0F172A)
+                                                    : pal.textPrimary,
+                                              ),
+                                            ),
+                                            selected: selected,
+                                            selectedColor: pal.primaryAccent,
+                                            backgroundColor: pal.scaffoldBg,
+                                            onSelected: (_) {
+                                              appState.updateNotificationRules(
+                                                rules.copyWith(
+                                                  arrivalAlarmDurationSeconds:
+                                                      secs,
+                                                ),
+                                              );
+                                            },
+                                          );
+                                        }).toList(),
                                       ),
                                     ],
                                   ),
@@ -1069,6 +1155,16 @@ class _ArrivalAlarmFocusOverlayState extends State<_ArrivalAlarmFocusOverlay>
                               ),
                             ),
                           ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Tap Dismiss or press any Volume button to silence',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11.2,
+                          fontWeight: FontWeight.w600,
+                          color: pal.textSecondary.withOpacity(0.85),
                         ),
                       ),
                     ],

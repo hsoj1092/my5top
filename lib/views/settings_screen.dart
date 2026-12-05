@@ -515,9 +515,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _buildPreferenceTile(
                   context: context,
                   icon: Icons.headphones_rounded,
-                  title: 'Headphone sound on Silent/Vibrate',
+                  title: 'Headphone-only alarm & voice push-through',
                   subtitle:
-                      'Play alert sound strictly through connected wired/Bluetooth headphones even when phone is on Silent or Vibrate (never phone speakers)',
+                      'Play alarms & voices strictly through connected wired/Bluetooth headphones and pause current media (never phone speakers)',
                   trailing: Switch(
                     value: rules.headphoneAudioBypass,
                     activeColor: pal.primaryAccent,
@@ -529,6 +529,126 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     rules.copyWith(
                       headphoneAudioBypass: !rules.headphoneAudioBypass,
                     ),
+                  ),
+                ),
+                _buildPreferenceTile(
+                  context: context,
+                  icon: Icons.record_voice_over_rounded,
+                  title: 'Headphone voice announcements',
+                  subtitle:
+                      'Narrate track boarding ("Train is boarding on track 8") & 1-min approaching alert in a Japanese female voice through headphones',
+                  trailing: Switch(
+                    value: rules.voiceAnnouncementsEnabled,
+                    activeColor: pal.primaryAccent,
+                    onChanged: (v) => appState.updateNotificationRules(
+                      rules.copyWith(voiceAnnouncementsEnabled: v),
+                    ),
+                  ),
+                  onTap: () => appState.updateNotificationRules(
+                    rules.copyWith(
+                      voiceAnnouncementsEnabled:
+                          !rules.voiceAnnouncementsEnabled,
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.alarm_rounded,
+                                size: 22,
+                                color: pal.primaryAccent.withOpacity(0.9),
+                              ),
+                              const SizedBox(width: 18),
+                              Text(
+                                'Arrival alarm length',
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: pal.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: pal.urgentColor.withOpacity(0.18),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              '${rules.arrivalAlarmDurationSeconds}s',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: pal.urgentColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 40, top: 4),
+                        child: Text(
+                          'Loops in headphones until you press Dismiss or a Volume button',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: pal.textSecondary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 40),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [10, 15, 30, 45, 60].map((secs) {
+                            final selected =
+                                rules.arrivalAlarmDurationSeconds == secs;
+                            return ChoiceChip(
+                              label: Text(
+                                '${secs}s',
+                                style: TextStyle(
+                                  fontWeight: selected
+                                      ? FontWeight.w900
+                                      : FontWeight.w600,
+                                  color: selected
+                                      ? const Color(0xFF0F172A)
+                                      : pal.textPrimary,
+                                ),
+                              ),
+                              selected: selected,
+                              selectedColor: pal.primaryAccent,
+                              backgroundColor: pal.cardBg,
+                              side: BorderSide(
+                                color: selected
+                                    ? pal.primaryAccent
+                                    : pal.cardBorder,
+                              ),
+                              onSelected: (_) {
+                                appState.updateNotificationRules(
+                                  rules.copyWith(
+                                    arrivalAlarmDurationSeconds: secs,
+                                  ),
+                                );
+                              },
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
 

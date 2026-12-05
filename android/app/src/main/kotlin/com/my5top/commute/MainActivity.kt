@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.view.KeyEvent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -72,6 +73,13 @@ class MainActivity : FlutterActivity() {
 
         val notificationChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, notifChannelName)
         notifChannel = notificationChannel
+        CommuteAlertHelper.onAlarmDismissedCallback = {
+            runOnUiThread {
+                try {
+                    notifChannel?.invokeMethod("onAlarmDismissed", null)
+                } catch (_: Throwable) {}
+            }
+        }
         notificationChannel.setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
@@ -105,6 +113,8 @@ class MainActivity : FlutterActivity() {
                         val body = call.argument<String>("body") ?: ""
                         val vibrate = call.argument<Boolean>("vibrate") ?: true
                         val headphoneAudioBypass = call.argument<Boolean>("headphoneAudioBypass") ?: true
+                        val alarmDurationSeconds = call.argument<Int>("alarmDurationSeconds") ?: 30
+                        val voiceText = call.argument<String>("voiceText")
                         CommuteAlertHelper.showCommuteAlertNotification(
                             this,
                             id,
@@ -112,8 +122,14 @@ class MainActivity : FlutterActivity() {
                             title,
                             body,
                             vibrate,
-                            headphoneAudioBypass
+                            headphoneAudioBypass,
+                            alarmDurationSeconds,
+                            voiceText
                         )
+                        result.success(true)
+                    }
+                    "dismissArrivalAlarm" -> {
+                        CommuteAlertHelper.dismissActiveAlarm(this)
                         result.success(true)
                     }
                     "startBackgroundGuard" -> {
@@ -149,6 +165,19 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if ((code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            CommuteAlertHelper.isAlarmRinging()
+        ) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                CommuteAlertHelper.dismissActiveAlarm(this)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onPostResume() {
         super.onPostResume()
         try {
@@ -179,6 +208,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        CommuteAlertHelper.onAlarmDismissedCallback = null
         try {
             CommuteForegroundService.onUiDetached(applicationContext)
         } catch (_: Throwable) {}

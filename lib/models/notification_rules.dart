@@ -6,6 +6,8 @@ class NotificationRules {
   final double gpsStationRadiusMeters; // e.g., 550m geofence radius
   final bool vibrateOnAlerts;
   final bool headphoneAudioBypass; // Play alert sound in headphones even when phone is on Vibrate/Silent
+  final int arrivalAlarmDurationSeconds; // Default 30s looping headphone arrival alarm
+  final bool voiceAnnouncementsEnabled; // Narrate track boarding & 1-min approaching alert in headphones
   final String mascotPersonality; // 'mygo' (cool/band), 'sakura' (genki conductor)
 
   const NotificationRules({
@@ -16,6 +18,8 @@ class NotificationRules {
     this.gpsStationRadiusMeters = 550.0,
     this.vibrateOnAlerts = true,
     this.headphoneAudioBypass = true,
+    this.arrivalAlarmDurationSeconds = 30,
+    this.voiceAnnouncementsEnabled = true,
     this.mascotPersonality = 'mygo',
   });
 
@@ -27,6 +31,8 @@ class NotificationRules {
     double? gpsStationRadiusMeters,
     bool? vibrateOnAlerts,
     bool? headphoneAudioBypass,
+    int? arrivalAlarmDurationSeconds,
+    bool? voiceAnnouncementsEnabled,
     String? mascotPersonality,
   }) {
     return NotificationRules(
@@ -40,6 +46,11 @@ class NotificationRules {
           gpsStationRadiusMeters ?? this.gpsStationRadiusMeters,
       vibrateOnAlerts: vibrateOnAlerts ?? this.vibrateOnAlerts,
       headphoneAudioBypass: headphoneAudioBypass ?? this.headphoneAudioBypass,
+      arrivalAlarmDurationSeconds:
+          (arrivalAlarmDurationSeconds ?? this.arrivalAlarmDurationSeconds)
+              .clamp(5, 120),
+      voiceAnnouncementsEnabled:
+          voiceAnnouncementsEnabled ?? this.voiceAnnouncementsEnabled,
       mascotPersonality: mascotPersonality ?? this.mascotPersonality,
     );
   }
@@ -52,6 +63,8 @@ class NotificationRules {
         'gpsStationRadiusMeters': gpsStationRadiusMeters,
         'vibrateOnAlerts': vibrateOnAlerts,
         'headphoneAudioBypass': headphoneAudioBypass,
+        'arrivalAlarmDurationSeconds': arrivalAlarmDurationSeconds,
+        'voiceAnnouncementsEnabled': voiceAnnouncementsEnabled,
         'mascotPersonality': mascotPersonality,
       };
 
@@ -66,6 +79,10 @@ class NotificationRules {
           (json['gpsStationRadiusMeters'] as num?)?.toDouble() ?? 550.0,
       vibrateOnAlerts: json['vibrateOnAlerts'] != false,
       headphoneAudioBypass: json['headphoneAudioBypass'] != false,
+      arrivalAlarmDurationSeconds:
+          (json['arrivalAlarmDurationSeconds'] as num?)?.toInt().clamp(5, 120) ??
+              30,
+      voiceAnnouncementsEnabled: json['voiceAnnouncementsEnabled'] != false,
       mascotPersonality: (json['mascotPersonality'] ?? 'mygo').toString(),
     );
   }

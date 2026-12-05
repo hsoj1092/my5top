@@ -1489,6 +1489,33 @@ void main() {
       expect(est.shouldFireApproaching, isFalse);
       expect(est.shouldFireArriving, isFalse);
     });
+
+    test(
+        'NotificationRules arrivalAlarmDurationSeconds & voiceAnnouncementsEnabled default, clamp, and round-trip',
+        () {
+      const defaults = NotificationRules();
+      expect(defaults.arrivalAlarmDurationSeconds, equals(30));
+      expect(defaults.voiceAnnouncementsEnabled, isTrue);
+
+      final custom = defaults.copyWith(
+        arrivalAlarmDurationSeconds: 45,
+        voiceAnnouncementsEnabled: false,
+      );
+      final roundTrip = NotificationRules.fromJson(custom.toJson());
+      expect(roundTrip.arrivalAlarmDurationSeconds, equals(45));
+      expect(roundTrip.voiceAnnouncementsEnabled, isFalse);
+
+      // Clamps out-of-range alarm lengths safely to 5..120s
+      final clampedLow = NotificationRules.fromJson({
+        'arrivalAlarmDurationSeconds': 1,
+      });
+      final clampedHigh = NotificationRules.fromJson({
+        'arrivalAlarmDurationSeconds': 999,
+      });
+      expect(clampedLow.arrivalAlarmDurationSeconds, equals(5));
+      expect(clampedHigh.arrivalAlarmDurationSeconds, equals(120));
+      expect(clampedLow.voiceAnnouncementsEnabled, isTrue);
+    });
   });
 }
 
