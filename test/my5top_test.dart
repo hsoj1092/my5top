@@ -16,6 +16,7 @@ import 'package:my5top/theme/anime_theme.dart';
 import 'package:my5top/views/active_ride_screen.dart';
 import 'package:my5top/views/home_screen.dart';
 import 'package:my5top/widgets/animated_train_timeline.dart';
+import 'package:my5top/widgets/dev_test_workflow_card.dart';
 
 void main() {
   group('my5top Commute Engine & Models Tests', () {
@@ -1515,6 +1516,199 @@ void main() {
       expect(clampedLow.arrivalAlarmDurationSeconds, equals(5));
       expect(clampedHigh.arrivalAlarmDurationSeconds, equals(120));
       expect(clampedLow.voiceAnnouncementsEnabled, isTrue);
+    });
+
+    test('Guided Dev Test Workflow runs Stages 0-5 and resets without polluting rideLogs',
+        () async {
+      final tempDir =
+          await Directory.systemTemp.createTemp('my5top_dev_workflow_state_');
+      try {
+        Hive.init(tempDir.path);
+        final box = await Hive.openBox('my5top_dev_workflow_state_box');
+        await box.put('origin_station_code', 'NY');
+        await box.put('destination_station_code', 'MP');
+        await box.put('backup_interval', 'off');
+
+        final trips = NjtApiService.generateSmartSchedule(
+          originCode: 'NY',
+          destinationCode: 'MP',
+          now: NjtApiService.easternNow(),
+        );
+        final state = await AppState.createForTesting(
+          settingsBox: box,
+          initialTrains: trips,
+        );
+        await state.setDevTestMode(true);
+
+        int openActiveRideCalls = 0;
+        await state.startDevWorkflow(
+          autoPlay: false,
+          startStage: 0,
+          onOpenActiveRide: () => openActiveRideCalls++,
+        );
+        expect(state.devWorkflowStage, equals(0));
+        expect(state.isRiding, isFalse);
+
+        // Stage 1: Track 8 posted + narration
+        await state.runDevWorkflowStage(1);
+        expect(state.devWorkflowStage, equals(1));
+        expect(
+          state.upcomingTrains.any((t) => t.track == '8'),
+          isTrue,
+        );
+
+        // Stage 2: Board test train & focus ActiveRide
+        await state.runDevWorkflowStage(2);
+        expect(state.devWorkflowStage, equals(2));
+        expect(state.isRiding, isTrue);
+        expect(state.isDevTestRide, isTrue);
+        expect(state.activeRideTrain?.track, equals('8'));
+        expect(openActiveRideCalls, equals(1));
+
+        // Stage 3: Advance to X stops away & fire stop alert
+        await state.runDevWorkflowStage(3);
+        expect(state.devWorkflowStage, equals(3));
+        expect(
+          state.stopsRemaining,
+          equals(state.notificationRules.startNotifyingStopsAway),
+        );
+
+        // Stage 4: Trigger 1-minute approaching alert + ETA ~58s
+        await state.runDevWorkflowStage(4);
+        expect(state.devWorkflowStage, equals(4));
+        expect(state.hasFiredApproachingAlert, isTrue);
+        expect(state.estimatedSecondsToDestination, equals(58));
+
+        // Stage 5: Trigger arrival alarm & wait for dismissal
+        await state.runDevWorkflowStage(5);
+        expect(state.devWorkflowStage, equals(5));
+        expect(state.devWorkflowWaitingForDismiss, isTrue);
+        expect(state.isArrivalAlarmShowing, isTrue);
+
+        // Dismiss alarm completes workflow cleanly
+        await state.dismissArrivalAlarm();
+        expect(state.isArrivalAlarmShowing, isFalse);
+        expect(state.devWorkflowWaitingForDismiss, isFalse);
+        expect(state.devWorkflowCompleted, isTrue);
+
+        // Reset exits dev test ride without creating a fake RideLog
+        await state.resetDevWorkflow(exitDevRide: true);
+        expect(state.isRiding, isFalse);
+        expect(state.isDevTestRide, isFalse);
+        expect(state.devWorkflowStage, isNull);
+        expect(state.rideLogs, isEmpty);
+
+        state.dispose();
+      } finally {
+        await Hive.close();
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      }
+    });
+
+    testWidgets(
+        'DevTestWorkflowCard stays hidden when OFF and runs stage triggers smoothly on 360px screen when ON',
+        (WidgetTester tester) async {
+      late Directory tempDir;
+      late AppState appState;
+
+      final trips = NjtApiService.generateSmartSchedule(
+        originCode: 'NY',
+        destinationCode: 'MP',
+        now: NjtApiService.easternNow(),
+      );
+
+      await tester.runAsync(() async {
+        tempDir = await Directory.systemTemp.createTemp('my5top_dev_widget_');
+        Hive.init(tempDir.path);
+        final box = await Hive.openBox('my5top_dev_widget_box');
+        await box.put('origin_station_code', 'NY');
+        await box.put('destination_station_code', 'MP');
+        await box.put('backup_interval', 'off');
+        await box.put('text_scale_factor', 1.12);
+        appState = await AppState.createForTesting(
+          settingsBox: box,
+          initialTrains: trips,
+        );
+      });
+
+      addTearDown(() async {
+        await tester.runAsync(() async {
+          await Hive.close();
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+      });
+
+      tester.view.physicalSize = const Size(360, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      try {
+        await tester.pumpWidget(My5TopApp(injectedAppState: appState));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+
+        // Hidden when Dev Test Mode is OFF
+        expect(find.byType(DevTestWorkflowCard), findsNothing);
+
+        // Enable Dev Test Mode -> card renders cleanly on HomeScreen without overflow
+        await tester.runAsync(() => appState.setDevTestMode(true));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.takeException(), isNull);
+        expect(find.byType(DevTestWorkflowCard), findsOneWidget);
+        expect(
+          find.byKey(const Key('dev_workflow_auto_run_button')),
+          findsOneWidget,
+        );
+
+        // Tap Stage 1 ("1 • Track 8") on HomeScreen
+        await tester.tap(find.byKey(const Key('dev_stage_btn_1')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+        expect(appState.devWorkflowStage, equals(1));
+
+        // Tap Stage 4 ("4 • 1m Voice") -> navigates cleanly to ActiveRideScreen
+        await tester.tap(find.byKey(const Key('dev_stage_btn_4')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ActiveRideScreen), findsOneWidget);
+        expect(find.byType(DevTestWorkflowCard), findsOneWidget);
+        expect(appState.hasFiredApproachingAlert, isTrue);
+
+        // Tap Stage 5 ("5 • 30s Alarm") -> opens arrival alarm modal & dismisses cleanly
+        final activeRideStage5Btn = find.descendant(
+          of: find.byType(ActiveRideScreen),
+          matching: find.byKey(const Key('dev_stage_btn_5')),
+        );
+        await tester.tap(activeRideStage5Btn);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(tester.takeException(), isNull);
+        expect(find.text('You Have Arrived!'), findsOneWidget);
+
+        final dismissBtn = find.byKey(
+          const Key('arrival_alarm_dismiss_button'),
+        );
+        await tester.tap(dismissBtn);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(tester.takeException(), isNull);
+        expect(appState.devWorkflowCompleted, isTrue);
+        expect(find.text('You Have Arrived!'), findsNothing);
+      } finally {
+        await appState.resetDevWorkflow(exitDevRide: true);
+        await tester.pumpWidget(const SizedBox.shrink());
+        appState.dispose();
+      }
     });
   });
 }

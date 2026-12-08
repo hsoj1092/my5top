@@ -6,6 +6,7 @@ import '../services/njt_api_service.dart';
 import '../theme/anime_theme.dart';
 import '../widgets/animated_train_timeline.dart';
 import '../widgets/anime_mascot_banner.dart';
+import '../widgets/dev_test_workflow_card.dart';
 
 class ActiveRideScreen extends StatefulWidget {
   static const String routeName = '/active-ride';
@@ -99,26 +100,35 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
           appBar: AppBar(
             title: Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: pal.primaryAccent.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                  child: Text(
-                    'LIVE RIDE #${trip.trainId}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w900,
-                      color: pal.primaryAccent,
+                Flexible(
+                  flex: 6,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: pal.primaryAccent.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        'LIVE RIDE #${trip.trainId}',
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                          color: pal.primaryAccent,
+                        ),
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Flexible(
+                  flex: 5,
                   child: Text(
                     '→ ${appState.destinationStation.shortName}',
                     style: TextStyle(
@@ -126,6 +136,7 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
                       fontWeight: FontWeight.w800,
                       color: pal.textPrimary,
                     ),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -378,162 +389,9 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Interactive Commute Simulator Controls (ONLY visible when Dev Test Mode is ON)
+                      // Guided Feature Test Suite (ONLY visible when Dev Test Mode is ON)
                       if (appState.devTestMode) ...[
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: pal.cardBg,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: pal.cardBorder),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.sports_esports_rounded,
-                                    size: 18,
-                                    color: pal.secondaryAccent,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      'Ride & Alert Simulator (Dev Test Mode)',
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: pal.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Step through stops or preview final arrival alerts',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: pal.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      onPressed: rem > 0
-                                          ? () => appState.simulateNextStop()
-                                          : null,
-                                      style: OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 11,
-                                        ),
-                                      ),
-                                      icon: const Icon(
-                                        Icons.skip_next_rounded,
-                                        size: 18,
-                                      ),
-                                      label: const Text(
-                                        '+1 Stop',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: ElevatedButton.icon(
-                                      onPressed: rem > 0
-                                          ? () =>
-                                              appState.toggleAutoSimulateRide()
-                                          : null,
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            appState.isAutoSimulating
-                                                ? pal.urgentColor
-                                                : pal.secondaryAccent,
-                                        foregroundColor: Colors.white,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 11,
-                                        ),
-                                      ),
-                                      icon: Icon(
-                                        appState.isAutoSimulating
-                                            ? Icons.pause_rounded
-                                            : Icons.play_arrow_rounded,
-                                        size: 18,
-                                      ),
-                                      label: Text(
-                                        appState.isAutoSimulating
-                                            ? 'Pause Sim'
-                                            : 'Auto-Play Ride',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      onPressed: () =>
-                                          appState.simulateApproachingAlert(),
-                                      style: OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 9,
-                                        ),
-                                      ),
-                                      icon: const Icon(
-                                        Icons.hourglass_bottom_rounded,
-                                        size: 16,
-                                      ),
-                                      label: const Text(
-                                        'Test 1m Alert',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      onPressed: () =>
-                                          appState.simulateArrivingAlert(),
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: pal.urgentColor,
-                                        side: BorderSide(
-                                          color:
-                                              pal.urgentColor.withOpacity(0.6),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 9,
-                                        ),
-                                      ),
-                                      icon: const Icon(
-                                        Icons.alarm_on_rounded,
-                                        size: 16,
-                                      ),
-                                      label: const Text(
-                                        'Test Arrival Alarm',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
+                        const DevTestWorkflowCard(isActiveRideContext: true),
                         const SizedBox(height: 14),
                       ],
 
@@ -871,9 +729,15 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
                         height: 52,
                         child: ElevatedButton.icon(
                           onPressed: () async {
-                            await appState.completeOrCancelRide(
-                              saveToHistory: true,
-                            );
+                            if (appState.isDevTestRide) {
+                              await appState.resetDevWorkflow(
+                                exitDevRide: true,
+                              );
+                            } else {
+                              await appState.completeOrCancelRide(
+                                saveToHistory: true,
+                              );
+                            }
                             if (context.mounted) {
                               Navigator.of(context).maybePop();
                             }

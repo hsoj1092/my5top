@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../main.dart';
 import '../models/station.dart';
 import '../providers/app_state.dart';
 import '../providers/backup_provider.dart';
+import 'active_ride_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -729,7 +731,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.science_outlined,
                   title: 'Dev Test Mode',
                   subtitle:
-                      'Show Sim Track and Ride & Alert Simulator buttons for testing',
+                      'Show guided Feature Test Suite (Stages 0–5) & quick test triggers',
                   trailing: Switch(
                     value: appState.devTestMode,
                     activeColor: pal.secondaryAccent,
@@ -737,6 +739,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   onTap: () => appState.setDevTestMode(!appState.devTestMode),
                 ),
+                if (appState.devTestMode)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(60, 2, 20, 12),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: pal.cardBg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: pal.secondaryAccent.withOpacity(0.45),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Stages 0–5: Audio Check • Track 8 Voice • Board • Stop Alert • 1m JP Voice • Arrival Alarm',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.35,
+                              color: pal.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              key: const Key(
+                                'settings_launch_dev_workflow_button',
+                              ),
+                              onPressed: () {
+                                void openActiveRide() {
+                                  final nav = appNavigatorKey.currentState;
+                                  if (nav == null) return;
+                                  if (!activeRideRouteObserver
+                                      .isActiveRideInStack) {
+                                    nav.popUntil((r) => r.isFirst);
+                                    nav.push(ActiveRideScreen.route());
+                                  }
+                                }
+
+                                Navigator.of(context).pop();
+                                appState.startDevWorkflow(
+                                  autoPlay: true,
+                                  startStage: 0,
+                                  onOpenActiveRide: openActiveRide,
+                                );
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: pal.secondaryAccent,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.play_arrow_rounded,
+                                size: 18,
+                              ),
+                              label: const Text(
+                                'Launch Automated Test (0 → 5)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.8,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
 
                 _buildSectionDivider(context),
 

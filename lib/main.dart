@@ -13,8 +13,15 @@ final ActiveRideRouteObserver activeRideRouteObserver =
     ActiveRideRouteObserver();
 
 class ActiveRideRouteObserver extends NavigatorObserver {
-  int _activeRideCount = 0;
-  bool get isActiveRideInStack => _activeRideCount > 0;
+  final Set<Route<dynamic>> _activeRideRoutes = {};
+
+  bool get isActiveRideInStack {
+    final currentNav = navigator;
+    _activeRideRoutes.removeWhere(
+      (r) => !r.isActive || (currentNav != null && r.navigator != currentNav),
+    );
+    return currentNav != null && _activeRideRoutes.isNotEmpty;
+  }
 
   bool _isActiveRide(Route<dynamic>? route) =>
       route?.settings.name == ActiveRideScreen.routeName;
@@ -22,26 +29,28 @@ class ActiveRideRouteObserver extends NavigatorObserver {
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didPush(route, previousRoute);
-    if (_isActiveRide(route)) _activeRideCount++;
+    if (_isActiveRide(route)) _activeRideRoutes.add(route);
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didPop(route, previousRoute);
-    if (_isActiveRide(route) && _activeRideCount > 0) _activeRideCount--;
+    _activeRideRoutes.remove(route);
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didRemove(route, previousRoute);
-    if (_isActiveRide(route) && _activeRideCount > 0) _activeRideCount--;
+    _activeRideRoutes.remove(route);
   }
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     super.didReplace(newRoute: newRoute, oldRoute: oldRoute);
-    if (_isActiveRide(oldRoute) && _activeRideCount > 0) _activeRideCount--;
-    if (_isActiveRide(newRoute)) _activeRideCount++;
+    if (oldRoute != null) _activeRideRoutes.remove(oldRoute);
+    if (newRoute != null && _isActiveRide(newRoute)) {
+      _activeRideRoutes.add(newRoute);
+    }
   }
 }
 

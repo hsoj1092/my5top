@@ -9,6 +9,7 @@ import '../providers/backup_provider.dart';
 import '../services/njt_api_service.dart';
 import '../services/notification_service.dart';
 import '../widgets/anime_mascot_banner.dart';
+import '../widgets/dev_test_workflow_card.dart';
 import 'active_ride_screen.dart';
 import 'settings_screen.dart';
 
@@ -550,6 +551,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   const SizedBox(height: 14),
+
+                  if (appState.devTestMode) ...[
+                    const DevTestWorkflowCard(isActiveRideContext: false),
+                    const SizedBox(height: 12),
+                  ],
 
                   // 5. Calm Section Header: Upcoming + Live Status Pill
                   Row(
@@ -1968,9 +1974,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Headphone sound on Silent/Vibrate'),
+                        title: const Text('Headphone-only alarm & voice'),
                         subtitle: Text(
-                          'Plays strictly in connected headphones (never speakers)',
+                          'Plays strictly in connected headphones & pauses media (never speakers)',
                           style: TextStyle(
                             fontSize: 12,
                             color: pal.textSecondary,
@@ -1980,6 +1986,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         activeColor: pal.primaryAccent,
                         onChanged: (v) => appState.updateNotificationRules(
                           rules.copyWith(headphoneAudioBypass: v),
+                        ),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Voice announcements (1m & Track)'),
+                        subtitle: Text(
+                          'Narrate track boarding & 1-min approaching alert in a Japanese female voice',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: pal.textSecondary,
+                          ),
+                        ),
+                        value: rules.voiceAnnouncementsEnabled,
+                        activeColor: pal.primaryAccent,
+                        onChanged: (v) => appState.updateNotificationRules(
+                          rules.copyWith(voiceAnnouncementsEnabled: v),
                         ),
                       ),
                     ],

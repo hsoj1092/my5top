@@ -12,6 +12,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/dev_test_stage.dart';
 import '../models/notification_rules.dart';
 import '../models/ride_log.dart';
 import '../models/station.dart';
@@ -23,7 +24,7 @@ import '../theme/anime_theme.dart';
 
 class AppState extends ChangeNotifier {
   static String appVersion = '1.0.7';
-  static int appBuildNumber = 8;
+  static int appBuildNumber = 9;
   static bool _hasCheckedUpdateThisSession = false;
   static const Duration activeRideStalenessThreshold = Duration(minutes: 20);
 
@@ -264,6 +265,20 @@ class AppState extends ChangeNotifier {
   bool _gpsPrecisionStreamActive = false;
   DateTime? _lastOngoingNotifEtaSync;
 
+  // Dev Test Workflow Controller State (Stages 0..5)
+  int? _devWorkflowStage;
+  bool _devWorkflowAutoRunning = false;
+  bool _devWorkflowPaused = false;
+  bool _devWorkflowCompleted = false;
+  bool _devWorkflowWaitingForDismiss = false;
+  String _devWorkflowStatusMessage = '';
+  bool? _devHeadphonesConnected;
+  bool _isDevTestRide = false;
+  TrainTrip? _devWorkflowTrip;
+  Timer? _devWorkflowTimer;
+  int _devWorkflowRunToken = 0;
+  VoidCallback? _devWorkflowOpenActiveRide;
+
   // Customizable Notification Rules
   NotificationRules _notificationRules = const NotificationRules();
 
@@ -299,6 +314,17 @@ class AppState extends ChangeNotifier {
   bool get isPureBlackDarkMode => _isPureBlackDarkMode;
   double get textScaleFactor => _textScaleFactor;
   bool get devTestMode => _devTestMode;
+
+  int? get devWorkflowStage => _devWorkflowStage;
+  bool get devWorkflowAutoRunning => _devWorkflowAutoRunning;
+  bool get devWorkflowPaused => _devWorkflowPaused;
+  bool get devWorkflowCompleted => _devWorkflowCompleted;
+  bool get devWorkflowWaitingForDismiss => _devWorkflowWaitingForDismiss;
+  String get devWorkflowStatusMessage => _devWorkflowStatusMessage;
+  bool? get devHeadphonesConnected => _devHeadphonesConnected;
+  bool get isDevTestRide => _isDevTestRide;
+  bool get isDevWorkflowActive =>
+      _devWorkflowAutoRunning || _devWorkflowWaitingForDismiss;
 
   AnimeThemePalette get palette => AnimeThemePalette.resolve(
         themeStyle: _animeThemeStyle,
@@ -882,8 +908,11 @@ class AppState extends ChangeNotifier {
   Future<void> setDevTestMode(bool val) async {
     _devTestMode = val;
     await _boxPut('dev_test_mode', val);
-    if (!val && _isAutoSimulating) {
-      stopAutoSimulate();
+    if (!val) {
+      if (_isAutoSimulating) {
+        stopAutoSimulate();
+      }
+      unawaited(resetDevWorkflow(exitDevRide: true));
     }
     notifyListeners();
   }
@@ -1246,7 +1275,7 @@ class AppState extends ChangeNotifier {
     final idx = _upcomingTrains.indexWhere((t) => t.trainId == trainId);
     if (idx == -1) return;
     _simulatedTrackTrainIds.add(trainId);
-    final assignedTrack = customTrack ?? (originStationCode == 'NY' ? '11' : '4');
+    final assignedTrack = customTrack ?? '8';
     final updated = _upcomingTrains[idx].copyWith(
       track: assignedTrack,
       status: 'Boarding',
@@ -1266,8 +1295,11 @@ class AppState extends ChangeNotifier {
     await _syncBackgroundGuard();
   }
 
-  Future<void> _fireTrackAnnouncedAlert(TrainTrip trip) async {
-    if (!_notificationRules.notifyOnTrackAssigned) return;
+  Future<void> _fireTrackAnnouncedAlert(
+    TrainTrip trip, {
+    bool forceNotify = false,
+  }) async {
+    if (!forceNotify && !_notificationRules.notifyOnTrackAssigned) return;
     final isSakura = _animeThemeStyle == 'sakura';
     final title = '⚡ TRACK ${trip.track} POSTED! • Train #${trip.trainId}';
     final body = isSakura
@@ -1310,6 +1342,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _saveActiveRideToBox() async {
+    if (_isDevTestRide) return;
     final trip = _activeRideTrain;
     if (trip == null) {
       await _boxDelete('active_ride_state');
@@ -1350,12 +1383,13 @@ class AppState extends ChangeNotifier {
     return false;
   }
 
-  Future<void> startRide(TrainTrip trip) async {
+  Future<void> startRide(TrainTrip trip, {bool isDevTest = false}) async {
     stopAutoSimulate();
     _stopRideEtaTicker();
     _postArrivalGuardStopTimer?.cancel();
     _postArrivalGuardStopTimer = null;
     final rng = math.Random();
+    _isDevTestRide = isDevTest;
     _activeRideTrain = trip;
     _activeRideBoardedAt = DateTime.now();
     _activeRideArrivalEastern = computeTripArrivalEastern(trip);
@@ -1383,9 +1417,11 @@ class AppState extends ChangeNotifier {
     _gpsPrecisionStreamActive = false;
     _lastOngoingNotifEtaSync = null;
     _lastRideUpdateDateTime = DateTime.now();
-    _lastTrackingSignalSource = trip.isRecentPastDeparture
-        ? 'Joined en-route (${trip.status})'
-        : 'Boarded at ${originStation.shortName}';
+    _lastTrackingSignalSource = isDevTest
+        ? 'Dev Test Suite (#${trip.trainId})'
+        : (trip.isRecentPastDeparture
+            ? 'Joined en-route (${trip.status})'
+            : 'Boarded at ${originStation.shortName}');
 
     // Initialize distances & reset multi-signal ETA engine
     double? initialRouteDist;
@@ -1409,6 +1445,12 @@ class AppState extends ChangeNotifier {
       rideStartedEpochMs: _activeRideBoardedAt!.millisecondsSinceEpoch,
     );
     _evaluateLiveArrivalEta(notify: false);
+
+    if (isDevTest) {
+      notifyListeners();
+      return;
+    }
+
     _startRideEtaTicker();
 
     await _saveActiveRideToBox();
@@ -1430,6 +1472,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _startGpsStream({bool precision = false}) async {
+    if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) {
+      return;
+    }
     if (_gpsSubscription != null && _gpsPrecisionStreamActive == precision) {
       return;
     }
@@ -1690,7 +1735,7 @@ class AppState extends ChangeNotifier {
       _segmentProgress = 1.0;
     }
 
-    if (stopsRemaining == 1 && !_gpsPrecisionStreamActive) {
+    if (!_isDevTestRide && stopsRemaining == 1 && !_gpsPrecisionStreamActive) {
       unawaited(_startGpsStream(precision: true));
     } else if (stopsRemaining == 0) {
       _stopRideEtaTicker();
@@ -1700,18 +1745,21 @@ class AppState extends ChangeNotifier {
     _evaluateLiveArrivalEta(notify: false);
     notifyListeners();
     await _evaluateStopNotifications(clamped, source: source);
-    await _saveActiveRideToBox();
-    await _syncBackgroundGuard();
+    if (!_isDevTestRide) {
+      await _saveActiveRideToBox();
+      await _syncBackgroundGuard();
 
-    // Battery-safe auto-cutoff: 2 minutes after reaching the desired stop, shut down background guard
-    if (stopsRemaining == 0) {
-      _postArrivalGuardStopTimer?.cancel();
-      _postArrivalGuardStopTimer = Timer(postArrivalGuardGracePeriod, () async {
-        if (_activeRideTrain != null && stopsRemaining == 0) {
-          await NotificationService.stopBackgroundGuard();
-          await NotificationService.cancelRideProgress();
-        }
-      });
+      // Battery-safe auto-cutoff: 2 minutes after reaching the desired stop, shut down background guard
+      if (stopsRemaining == 0) {
+        _postArrivalGuardStopTimer?.cancel();
+        _postArrivalGuardStopTimer =
+            Timer(postArrivalGuardGracePeriod, () async {
+          if (_activeRideTrain != null && stopsRemaining == 0) {
+            await NotificationService.stopBackgroundGuard();
+            await NotificationService.cancelRideProgress();
+          }
+        });
+      }
     }
   }
 
@@ -1817,9 +1865,21 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  void _completeDevWorkflowOnAlarmDismiss() {
+    if (_devWorkflowWaitingForDismiss) {
+      _devWorkflowWaitingForDismiss = false;
+      _devWorkflowAutoRunning = false;
+      _devWorkflowPaused = false;
+      _devWorkflowCompleted = true;
+      _devWorkflowStatusMessage =
+          'All stages (0–5) verified! Alarm silenced cleanly.';
+    }
+  }
+
   void _handleNativeAlarmDismissed() {
-    if (_isArrivalAlarmShowing) {
+    if (_isArrivalAlarmShowing || _devWorkflowWaitingForDismiss) {
       _isArrivalAlarmShowing = false;
+      _completeDevWorkflowOnAlarmDismiss();
       notifyListeners();
       unawaited(_saveActiveRideToBox());
     }
@@ -1827,6 +1887,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> dismissArrivalAlarm({bool completeRide = false}) async {
     _isArrivalAlarmShowing = false;
+    _completeDevWorkflowOnAlarmDismiss();
     notifyListeners();
     await NotificationService.dismissArrivalAlarm();
     if (completeRide) {
@@ -1838,26 +1899,27 @@ class AppState extends ChangeNotifier {
 
   /// Dev Test Mode helper to preview Stage 1 ("Approaching", ~1 min out).
   Future<void> simulateApproachingAlert() async {
-    _hasFiredApproachingAlert = true;
-    notifyListeners();
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    await _fireApproachingAlert(
-      ArrivalEtaEstimate(
-        estimatedSeconds: 58.0,
-        distanceMeters: 1180.0,
-        closingSpeedMps: 24.0,
-        speedMph: 54.0,
-        delayOffsetSeconds: 0,
-        liveArrivalEpochMs: nowMs + 58000,
-        isGpsFresh: true,
-        isHoldingAtSignal: false,
-        isPrecisionMode: true,
-        sourceLabel: 'GPS Physics • 54 mph',
-        shouldFireApproaching: true,
-        shouldFireArriving: false,
-        shouldMarkPlatformArrived: false,
-      ),
+    final est = ArrivalEtaEstimate(
+      estimatedSeconds: 58.0,
+      distanceMeters: 1180.0,
+      closingSpeedMps: 24.0,
+      speedMph: 54.0,
+      delayOffsetSeconds: 0,
+      liveArrivalEpochMs: nowMs + 58000,
+      isGpsFresh: true,
+      isHoldingAtSignal: false,
+      isPrecisionMode: true,
+      sourceLabel: 'GPS Physics • 54 mph',
+      shouldFireApproaching: true,
+      shouldFireArriving: false,
+      shouldMarkPlatformArrived: false,
     );
+    _hasFiredApproachingAlert = true;
+    _latestEtaEstimate = est;
+    _segmentProgress = 0.72;
+    notifyListeners();
+    await _fireApproachingAlert(est);
   }
 
   /// Dev Test Mode helper to preview Stage 2 ("Arriving", ~10s before stop).
@@ -2184,7 +2246,8 @@ class AppState extends ChangeNotifier {
     _gpsPrecisionStreamActive = false;
 
     final trip = _activeRideTrain;
-    if (trip != null && saveToHistory) {
+    final wasDevTest = _isDevTestRide;
+    if (trip != null && saveToHistory && !wasDevTest) {
       final origSt = getStationByCode(trip.originCode);
       final destSt = getStationByCode(trip.destinationCode);
       final log = RideLog(
@@ -2214,6 +2277,7 @@ class AppState extends ChangeNotifier {
     _activeRideTrain = null;
     _activeRideArrivalEastern = null;
     _activeRideBoardedAt = null;
+    _isDevTestRide = false;
     _currentStopIndex = 0;
     _segmentProgress = 0.0;
     _hasFiredApproachingAlert = false;
@@ -2223,8 +2287,321 @@ class AppState extends ChangeNotifier {
     _lastOngoingNotifEtaSync = null;
     _etaEngine.reset();
     unawaited(NotificationService.dismissArrivalAlarm());
-    await _boxDelete('active_ride_state');
-    await _syncBackgroundGuard();
+    if (!wasDevTest) {
+      await _boxDelete('active_ride_state');
+      await _syncBackgroundGuard();
+    }
+    notifyListeners();
+  }
+
+  // --- Guided Dev Feature Test Suite (Stages 0..5) ---
+  String _audioNoteSuffix() {
+    if (!_notificationRules.headphoneAudioBypass) {
+      return ' (Headphone push-through is OFF)';
+    }
+    if (!_notificationRules.voiceAnnouncementsEnabled) {
+      return ' (Voice announcements are OFF)';
+    }
+    return '';
+  }
+
+  Future<bool> refreshDevHeadphoneStatus() async {
+    final connected = await NotificationService.isHeadphonesConnected();
+    _devHeadphonesConnected = connected;
+    notifyListeners();
+    return connected;
+  }
+
+  TrainTrip _resolveOrBuildDevTestTrip() {
+    final nowEast = NjtApiService.easternNow();
+    final routeCandidates = _upcomingTrains.where((t) {
+      return t.originCode == _originStationCode &&
+          t.destinationCode == _destinationStationCode &&
+          !t.hasDepartedOrigin(nowEast) &&
+          t.commuteStops.length >= 4;
+    }).toList();
+
+    TrainTrip? chosen =
+        routeCandidates.where((t) => !t.hasTrack).firstOrNull ??
+            routeCandidates.firstOrNull;
+
+    if (chosen == null) {
+      final generated = NjtApiService.generateSmartSchedule(
+        originCode: _originStationCode,
+        destinationCode: _destinationStationCode,
+        now: nowEast,
+      );
+      chosen = generated.where((t) => t.commuteStops.length >= 4).firstOrNull;
+    }
+
+    chosen ??= NjtApiService.generateSmartSchedule(
+      originCode: 'NY',
+      destinationCode: 'MP',
+      now: nowEast,
+    ).first;
+
+    return TrainTrip(
+      trainId: chosen.trainId,
+      line: chosen.line,
+      lineBadge: chosen.lineBadge,
+      originCode: chosen.originCode,
+      destinationCode: chosen.destinationCode,
+      finalDestinationName: chosen.finalDestinationName,
+      departureTime: chosen.departureTime,
+      arrivalTime: chosen.arrivalTime,
+      departureDateTime: chosen.departureDateTime,
+      durationMinutes: chosen.durationMinutes,
+      status: 'On Time',
+      track: null,
+      isExpress: chosen.isExpress,
+      isRecentPastDeparture: false,
+      dataSource: chosen.dataSource,
+      stops: chosen.stops,
+    );
+  }
+
+  Future<void> startDevWorkflow({
+    bool autoPlay = true,
+    int startStage = 0,
+    VoidCallback? onOpenActiveRide,
+  }) async {
+    _devWorkflowOpenActiveRide = onOpenActiveRide;
+    await runDevWorkflowStage(
+      startStage,
+      continueAuto: autoPlay,
+      onOpenActiveRide: onOpenActiveRide,
+    );
+  }
+
+  Future<void> runDevWorkflowStage(
+    int stage, {
+    bool continueAuto = false,
+    VoidCallback? onOpenActiveRide,
+  }) async {
+    final clampedStage = stage.clamp(0, 5);
+    _devWorkflowTimer?.cancel();
+    _devWorkflowTimer = null;
+    stopAutoSimulate();
+    final int token = ++_devWorkflowRunToken;
+    if (onOpenActiveRide != null) {
+      _devWorkflowOpenActiveRide = onOpenActiveRide;
+    }
+
+    _devWorkflowStage = clampedStage;
+    _devWorkflowAutoRunning = continueAuto && clampedStage < 5;
+    _devWorkflowPaused = false;
+    _devWorkflowCompleted = false;
+    _devWorkflowWaitingForDismiss = false;
+    notifyListeners();
+
+    switch (clampedStage) {
+      case 0:
+        if (_isDevTestRide && _activeRideTrain != null) {
+          await completeOrCancelRide(saveToHistory: false);
+        }
+        await NotificationService.dismissArrivalAlarm();
+        final hp = await refreshDevHeadphoneStatus();
+        if (token != _devWorkflowRunToken) return;
+        final trip = _resolveOrBuildDevTestTrip();
+        _devWorkflowTrip = trip;
+        _simulatedTrackTrainIds.remove(trip.trainId);
+        final hpDesc = hp
+            ? 'Headphones connected — audio alerts ready'
+            : 'No headphones detected (visual alerts active)';
+        _devWorkflowStatusMessage =
+            'Audio check: $hpDesc.${_audioNoteSuffix()}';
+        break;
+
+      case 1:
+        _devWorkflowTrip ??= _resolveOrBuildDevTestTrip();
+        final tracked = _devWorkflowTrip!.copyWith(
+          track: '8',
+          status: 'Boarding',
+        );
+        _devWorkflowTrip = tracked;
+        _simulatedTrackTrainIds.add(tracked.trainId);
+        final idx = _upcomingTrains.indexWhere(
+          (t) =>
+              t.trainId == tracked.trainId &&
+              t.originCode == tracked.originCode &&
+              t.destinationCode == tracked.destinationCode,
+        );
+        if (idx != -1) {
+          _upcomingTrains[idx] = _upcomingTrains[idx].copyWith(
+            track: '8',
+            status: 'Boarding',
+          );
+        }
+        if (_activeRideTrain?.trainId == tracked.trainId) {
+          _activeRideTrain = _activeRideTrain!.copyWith(
+            track: '8',
+            status: 'Boarding',
+          );
+        }
+        notifyListeners();
+        await _fireTrackAnnouncedAlert(tracked, forceNotify: true);
+        if (token != _devWorkflowRunToken) return;
+        _devWorkflowStatusMessage =
+            'Track 8 posted — narrating "Train is boarding on track 8" in headphones.${_audioNoteSuffix()}';
+        break;
+
+      case 2:
+        final baseTrip = _devWorkflowTrip ?? _resolveOrBuildDevTestTrip();
+        final readyTrip = baseTrip.hasTrack
+            ? baseTrip
+            : baseTrip.copyWith(track: '8', status: 'Boarding');
+        _devWorkflowTrip = readyTrip;
+        await startRide(readyTrip, isDevTest: true);
+        if (token != _devWorkflowRunToken) return;
+        _devWorkflowOpenActiveRide?.call();
+        _devWorkflowStatusMessage =
+            'Boarded Train #${readyTrip.trainId} • Live Ride timeline active.';
+        break;
+
+      case 3:
+        if (_activeRideTrain == null) {
+          final baseTrip = _devWorkflowTrip ?? _resolveOrBuildDevTestTrip();
+          final readyTrip = baseTrip.hasTrack
+              ? baseTrip
+              : baseTrip.copyWith(track: '8', status: 'Boarding');
+          _devWorkflowTrip = readyTrip;
+          await startRide(readyTrip, isDevTest: true);
+          if (token != _devWorkflowRunToken) return;
+        }
+        _devWorkflowOpenActiveRide?.call();
+        final stops3 = activeCommuteStops;
+        if (stops3.length >= 3) {
+          final maxInter = stops3.length - 2;
+          final desiredRem = _notificationRules.startNotifyingStopsAway
+              .clamp(1, stops3.length - 2);
+          final targetIdx = (stops3.length - 1 - desiredRem).clamp(1, maxInter);
+          if (_currentStopIndex >= targetIdx) {
+            _currentStopIndex = (targetIdx - 1).clamp(0, targetIdx - 1);
+          }
+          _notifiedStopIndices.remove(targetIdx);
+          _isArrivalAlarmShowing = false;
+          await _advanceToStopIndex(
+            targetIdx,
+            source: 'Simulated Dev Stage 3',
+          );
+        }
+        if (token != _devWorkflowRunToken) return;
+        _devWorkflowStatusMessage =
+            'Stop countdown alert fired ($stopsRemaining ${stopsRemaining == 1 ? "stop" : "stops"} away).';
+        break;
+
+      case 4:
+        if (_activeRideTrain == null) {
+          final baseTrip = _devWorkflowTrip ?? _resolveOrBuildDevTestTrip();
+          final readyTrip = baseTrip.hasTrack
+              ? baseTrip
+              : baseTrip.copyWith(track: '8', status: 'Boarding');
+          _devWorkflowTrip = readyTrip;
+          await startRide(readyTrip, isDevTest: true);
+          if (token != _devWorkflowRunToken) return;
+        }
+        _devWorkflowOpenActiveRide?.call();
+        final stops4 = activeCommuteStops;
+        if (stops4.length >= 2) {
+          _currentStopIndex = stops4.length - 2;
+        }
+        _isArrivalAlarmShowing = false;
+        await simulateApproachingAlert();
+        if (token != _devWorkflowRunToken) return;
+        _devWorkflowStatusMessage =
+            '1-min approaching alert fired — speaking "The train will be arriving shortly."${_audioNoteSuffix()}';
+        break;
+
+      case 5:
+        if (_activeRideTrain == null) {
+          final baseTrip = _devWorkflowTrip ?? _resolveOrBuildDevTestTrip();
+          final readyTrip = baseTrip.hasTrack
+              ? baseTrip
+              : baseTrip.copyWith(track: '8', status: 'Boarding');
+          _devWorkflowTrip = readyTrip;
+          await startRide(readyTrip, isDevTest: true);
+          if (token != _devWorkflowRunToken) return;
+        }
+        _devWorkflowOpenActiveRide?.call();
+        if (token != _devWorkflowRunToken) return;
+        _segmentProgress = 0.96;
+        _devWorkflowWaitingForDismiss = true;
+        _devWorkflowAutoRunning = false;
+        _devWorkflowStatusMessage =
+            'Arrival alarm active (${_notificationRules.arrivalAlarmDurationSeconds}s) — press Volume Up/Down or DISMISS.';
+        await simulateArrivingAlert();
+        break;
+    }
+
+    if (continueAuto &&
+        !_devWorkflowPaused &&
+        token == _devWorkflowRunToken &&
+        clampedStage < 5) {
+      final hold = kDevTestStages[clampedStage].autoHoldDuration;
+      if (hold != null) {
+        _devWorkflowTimer = Timer(hold, () {
+          if (_devWorkflowAutoRunning &&
+              !_devWorkflowPaused &&
+              token == _devWorkflowRunToken) {
+            unawaited(
+              runDevWorkflowStage(clampedStage + 1, continueAuto: true),
+            );
+          }
+        });
+      }
+    }
+
+    notifyListeners();
+  }
+
+  void togglePauseDevWorkflow() {
+    if (!_devWorkflowAutoRunning) return;
+    if (!_devWorkflowPaused) {
+      _devWorkflowTimer?.cancel();
+      _devWorkflowTimer = null;
+      _devWorkflowPaused = true;
+      _devWorkflowStatusMessage =
+          'Paused at Stage ${_devWorkflowStage ?? 0}/5.';
+      notifyListeners();
+    } else {
+      _devWorkflowPaused = false;
+      final cur = _devWorkflowStage ?? 0;
+      if (cur < 5) {
+        unawaited(runDevWorkflowStage(cur + 1, continueAuto: true));
+      } else {
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> nextDevWorkflowStage({VoidCallback? onOpenActiveRide}) async {
+    final next = ((_devWorkflowStage ?? -1) + 1).clamp(0, 5);
+    await runDevWorkflowStage(
+      next,
+      continueAuto: _devWorkflowAutoRunning && !_devWorkflowPaused,
+      onOpenActiveRide: onOpenActiveRide,
+    );
+  }
+
+  Future<void> resetDevWorkflow({bool exitDevRide = true}) async {
+    _devWorkflowTimer?.cancel();
+    _devWorkflowTimer = null;
+    _devWorkflowRunToken++;
+    stopAutoSimulate();
+
+    _devWorkflowStage = null;
+    _devWorkflowAutoRunning = false;
+    _devWorkflowPaused = false;
+    _devWorkflowCompleted = false;
+    _devWorkflowWaitingForDismiss = false;
+    _devWorkflowStatusMessage = '';
+    _devWorkflowTrip = null;
+
+    await NotificationService.dismissArrivalAlarm();
+    if (exitDevRide && _isDevTestRide && _activeRideTrain != null) {
+      await completeOrCancelRide(saveToHistory: false);
+    }
+    _isDevTestRide = false;
     notifyListeners();
   }
 
@@ -2236,6 +2613,7 @@ class AppState extends ChangeNotifier {
     _schedulePollTimer?.cancel();
     _rideEtaTimer?.cancel();
     _simulationTimer?.cancel();
+    _devWorkflowTimer?.cancel();
     _postArrivalGuardStopTimer?.cancel();
     _gpsSubscription?.cancel();
     super.dispose();
